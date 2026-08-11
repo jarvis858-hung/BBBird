@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Defender - Giant Parrots Edition</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    <!-- 引入 Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+            user-select: none;
+            overflow: hidden;
+            background-color: #AEC6CF; 
+            margin: 0;
+            padding: 0;
+        }
+        .font-cute { font-family: 'Fredoka One', cursive; }
+        .bubble-border-green {
+            box-shadow: 0 8px 0 rgba(34, 197, 94, 0.4), 0 15px 20px rgba(0,0,0,0.1);
+            border: 4px solid #4ade80;
+            border-radius: 20px;
+        }
+        .text-shadow-cute { text-shadow: 2px 2px 0px rgba(0,0,0,0.1); }
+        .text-shadow-pink { text-shadow: 2px 2px 0px rgba(236, 72, 153, 0.3); }
+        #crosshair {
+            pointer-events: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 40;
+        }
+        #damage-vignette {
+            pointer-events: none;
+            transition: opacity 0.2s ease-out;
+            background: radial-gradient(circle, transparent 50%, rgba(255, 100, 100, 0.5) 100%);
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #4ade80;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="w-screen h-screen relative bg-sky-300">
+
+    <div id="canvas-container" class="w-full h-full absolute inset-0 z-0"></div>
+
+    <div id="crosshair" class="w-12 h-12 flex items-center justify-center">
+        <svg viewBox="0 0 100 100" class="w-full h-full text-pink-400 drop-shadow-[0_0_5px_rgba(255,255,255,1)]">
+            <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="10 10"/>
+            <circle cx="50" cy="50" r="4" fill="white" />
+            <line x1="50" y1="0" x2="50" y2="20" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+            <line x1="50" y1="100" x2="50" y2="80" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+            <line x1="0" y1="50" x2="20" y2="50" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+            <line x1="100" y1="50" x2="80" y2="50" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+        </svg>
+    </div>
+
+    <div id="damage-vignette" class="absolute inset-0 z-10 opacity-0 pointer-events-none"></div>
+
+    <!-- HUD -->
+    <div id="hud" class="absolute inset-0 z-20 pointer-events-none p-6 flex flex-col justify-between hidden">
+        <div class="flex justify-between items-start max-w-6xl mx-auto w-full">
+            <div class="flex gap-6 bg-white/95 backdrop-blur-md px-8 py-4 rounded-3xl bubble-border-green">
+                <div class="text-center">
+                    <div class="text-sm text-green-600 font-bold tracking-widest uppercase mb-1">分數</div>
+                    <div id="hud-score" class="text-4xl font-cute text-emerald-500 text-shadow-cute">0</div>
+                </div>
+                <div class="w-1 bg-green-200 rounded-full"></div>
+                <div class="text-center">
+                    <div class="text-sm text-green-600 font-bold tracking-widest uppercase mb-1">波次</div>
+                    <div id="hud-wave" class="text-4xl font-cute text-pink-400 text-shadow-pink">1</div>
+                </div>
+            </div>
+
+            <div class="bg-white/95 backdrop-blur-md px-6 py-4 rounded-3xl bubble-border-green w-80">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm text-green-600 font-bold tracking-widest uppercase">魔法護盾</span>
+                    <span id="hud-shield-text" class="text-xl font-cute text-pink-500">100%</span>
+                </div>
+                <div class="w-full bg-pink-100 h-5 rounded-full overflow-hidden border-2 border-pink-200 p-0.5">
+                    <div id="hud-shield-bar" class="h-full bg-gradient-to-r from-pink-400 to-rose-500 rounded-full transition-all duration-300 w-full"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white/90 backdrop-blur-sm p-4 rounded-2xl border-4 border-amber-300 text-sm text-amber-800 w-max shadow-lg font-bold mx-auto">
+            🌟 [滑鼠] 瞄準轉向 &nbsp;🌟&nbsp; [左鍵] 發射魔法解答 &nbsp;🌟&nbsp; [WASD] 移動
+        </div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="absolute inset-0 z-30 flex items-center justify-center bg-sky-200/90 backdrop-blur-sm p-6">
+        <div class="max-w-xl w-full bg-white rounded-3xl p-8 border-4 border-green-400 shadow-[0_20px_0_rgba(74,222,128,0.3)] text-center relative overflow-hidden pointer-events-auto">
+            <h1 class="text-5xl font-cute text-transparent bg-clip-text bg-gradient-to-r from-green-500 via-teal-400 to-blue-500 mb-2 drop-shadow-sm">巨型鸚鵡森林</h1>
+            <p class="text-green-600 font-bold tracking-widest text-sm mb-6">MATH DEFENDER</p>
+
+            <div class="bg-green-50 rounded-2xl p-6 border-2 border-green-200 text-left text-base text-gray-700 space-y-4 mb-8 font-semibold">
+                <div class="flex items-start gap-3">
+                    <span class="text-3xl">🦜</span>
+                    <p>超大的<strong class="text-green-600">和尚鸚鵡</strong>在森林中平滑飛翔，帶著<strong class="text-pink-500">數學謎題</strong>逼近！</p>
+                </div>
+                <div class="flex items-start gap-3">
+                    <span class="text-3xl">✨</span>
+                    <p>用滑鼠瞄準鸚鵡下方的<strong class="text-blue-500">正確答案泡泡</strong>並點擊發射魔法！</p>
+                </div>
+                <div class="flex items-start gap-3">
+                    <span class="text-3xl">☁️</span>
+                    <p>您的最高分將自動儲存於雲端。</p>
+                </div>
+            </div>
+
+            <button id="btn-start" disabled class="w-full py-5 rounded-2xl font-cute text-2xl text-white bg-gray-400 transition-all duration-150 flex items-center justify-center gap-3 shadow-lg">
+                <div class="loader" id="start-loader"></div>
+                <span id="start-text">連線中...</span>
+            </button>
+            <p id="firebase-status" class="mt-4 text-xs text-gray-500 font-bold">正在連接 Firebase Sandbox...</p>
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="absolute inset-0 z-30 flex items-center justify-center bg-sky-900/80 backdrop-blur-md p-6 hidden">
+        <div class="max-w-md w-full bg-white rounded-3xl p-8 border-4 border-rose-400 shadow-[0_20px_0_rgba(244,63,94,0.3)] text-center pointer-events-auto">
+            <div class="text-6xl mb-4">😿</div>
+            <h2 class="text-4xl font-cute text-rose-500 mb-2">魔法護盾已失效</h2>
+            <p class="text-gray-500 text-sm tracking-widest font-bold mb-6">鸚鵡們佔領了森林</p>
+
+            <div class="bg-rose-50 rounded-2xl p-6 border-2 border-rose-100 mb-8 space-y-4 relative">
+                <div>
+                    <div class="text-sm text-gray-500 font-bold">本次分數</div>
+                    <div id="final-score" class="text-5xl font-cute text-green-500">0</div>
+                </div>
+                <div class="absolute top-4 right-4 bg-amber-100 text-amber-600 px-3 py-1 rounded-full text-xs font-bold border border-amber-300">
+                    最高: <span id="high-score-display">0</span>
+                </div>
+                <div class="w-full h-1 bg-rose-200 rounded-full"></div>
+                <div>
+                    <div class="text-sm text-gray-500 font-bold">生存波次</div>
+                    <div id="final-wave" class="text-3xl font-cute text-pink-400">1</div>
+                </div>
+            </div>
+
+            <button id="btn-restart" class="w-full py-5 rounded-2xl font-cute text-2xl text-white bg-gradient-to-r from-rose-400 to-pink-400 hover:from-rose-500 hover:to-pink-500 transform hover:-translate-y-1 active:translate-y-2 transition-all duration-150 shadow-[0_8px_0_rgba(225,29,72,1)]">
+                重新挑戰
+            </button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Environment Variables
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'math-defender-parrot';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        let app, db, auth, currentUserId = null;
+        let globalHighScore = 0;
+
+        // UI Elements
+        const uiStartBtn = document.getElementById('btn-start');
+        const uiStartText = document.getElementById('start-text');
+        const uiLoader = document.getElementById('start-loader');
+        const uiStatus = document.getElementById('firebase-status');
+        
+        // --- Firebase Initialization ---
+        async function initFirebase() {
+            if (!firebaseConfig) {
+                enableStartButton("開始遊戲 (無存檔模式)");
+                return;
+            }
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                currentUserId = auth.currentUser.uid;
+                uiStatus.innerText = "連線成功！已載入雲端檔案。";
+                
+                // Fetch High Score
+                const docRef = doc(db, 'artifacts', appId, 'users', currentUserId, 'gameData', 'highScore');
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    globalHighScore = docSnap.data().score || 0;
+                }
+                document.getElementById('high-score-display').innerText = globalHighScore;
+                
+                enableStartButton("開始遊戲");
+            } catch (error) {
+                console.error("Firebase Auth Error:", error);
+                uiStatus.innerText = "連線失敗，將使用單機模式。";
+                enableStartButton("開始遊戲 (離線模式)");
+            }
+        }
+
+        async function saveHighScore(newScore) {
+            if (!currentUserId || !db) return;
+            if (newScore > globalHighScore) {
+                globalHighScore = newScore;
+                document.getElementById('high-score-display').innerText = globalHighScore;
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'users', currentUserId, 'gameData', 'highScore');
+                    await setDoc(docRef, { score: globalHighScore, updatedAt: new Date().toISOString() });
+                } catch (e) {
+                    console.error("Failed to save high score:", e);
+                }
+            }
+        }
+
+        function enableStartButton(text) {
+            uiStartText.innerText = text;
+            uiLoader.style.display = 'none';
+            uiStartBtn.disabled = false;
+            uiStartBtn.classList.remove('bg-gray-400', 'cursor-not-allowed');
+            uiStartBtn.classList.add('bg-green-500', 'hover:bg-green-600', 'hover:-translate-y-1', 'active:translate-y-1');
+        }
+
+        initFirebase();
+
+        class SoundFX {
+            constructor() { 
+                this.ctx = null; 
+                this.bgInterval = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            playShoot() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, this.ctx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.1);
+            }
+            playHit() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(800, this.ctx.currentTime + 0.1);
+                osc.frequency.exponentialRampToValueAtTime(1200, this.ctx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.3);
+            }
+            playError() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(80, this.ctx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.3);
+            }
+            playChirp() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                const startTime = this.ctx.currentTime;
+                const duration = 0.1 + Math.random() * 0.1; 
+                const startFreq = 2000 + Math.random() * 1500;
+                const endFreq = startFreq + 500 + Math.random() * 1000;
+                
+                osc.frequency.setValueAtTime(startFreq, startTime);
+                osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
+                
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.05, startTime + duration * 0.2); 
+                gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(startTime);
+                osc.stop(startTime + duration);
+            }
+            startBackgroundForest() {
+                if (this.bgInterval) return;
+                this.bgInterval = setInterval(() => {
+                    if (isGameRunning && Math.random() > 0.3) { 
+                        const count = Math.floor(Math.random() * 3) + 1;
+                        for (let i = 0; i < count; i++) {
+                            setTimeout(() => this.playChirp(), i * 200 + Math.random() * 100);
+                        }
+                    }
+                }, 2500); 
+            }
+            stopBackgroundForest() {
+                if (this.bgInterval) {
+                    clearInterval(this.bgInterval);
+                    this.bgInterval = null;
+                }
+            }
+        }
+        const sfx = new SoundFX();
+
+        let scene, camera, renderer, raycaster;
+        let isGameRunning = false;
+        let score = 0, wave = 1, shield = 100;
+        let enemies = [], particles = [];
+        let spawnTimer = 0, spawnInterval = 3; // seconds
+        
+        // Input state
+        const keys = { w: false, a: false, s: false, d: false };
+        let euler = new THREE.Euler(0, 0, 0, 'YXZ');
+        let clock = new THREE.Clock();
+
+        // Caching Textures
+        let parrotTexture, grassTexture;
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB); // Sky blue
+            scene.fog = new THREE.FogExp2(0x87CEEB, 0.015);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 2, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            raycaster = new THREE.Raycaster();
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(10, 20, 10);
+            scene.add(dirLight);
+
+            // Ground
+            createEnvironment();
+            
+            // Textures
+            parrotTexture = createParrotTexture();
+
+            // Event Listeners for Resize and Input
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('keydown', (e) => updateKeys(e.key, true));
+            document.addEventListener('keyup', (e) => updateKeys(e.key, false));
+            
+            // Pointer Lock controls for looking around
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mousedown', onMouseClick);
+            
+            renderer.setAnimationLoop(animate);
+        }
+
+        function createEnvironment() {
+            // Ground
+            const groundGeo = new THREE.PlaneGeometry(200, 200);
+            const groundMat = new THREE.MeshLambertMaterial({ color: 0x4ade80 });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            scene.add(ground);
+
+            // Simple Trees
+            const treeGeo = new THREE.ConeGeometry(2, 6, 8);
+            const treeMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+            const trunkGeo = new THREE.CylinderGeometry(0.5, 0.5, 2);
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+
+            for (let i = 0; i < 40; i++) {
+                const x = (Math.random() - 0.5) * 100;
+                const z = (Math.random() - 0.5) * 100;
+                if (Math.abs(x) < 10 && Math.abs(z) < 10) continue; // Keep center clear
+                
+                const treeGroup = new THREE.Group();
+                const leaves = new THREE.Mesh(treeGeo, treeMat);
+                leaves.position.y = 4;
+                const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                trunk.position.y = 1;
+                
+                treeGroup.add(leaves);
+                treeGroup.add(trunk);
+                treeGroup.position.set(x, 0, z);
+                scene.add(treeGroup);
+            }
+        }
+
+        // Draw a high-res Monk Parrot on Canvas
+        function createParrotTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // Draw Monk Parrot (和尚鸚鵡)
+            // Body (Green)
+            ctx.fillStyle = '#4ade80';
+            ctx.beginPath();
+            ctx.ellipse(256, 300, 150, 180, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Chest/Face (Light Grey)
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.ellipse(210, 260, 110, 120, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Eye (Black)
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(170, 200, 18, 0, Math.PI * 2);
+            ctx.fill();
+            // Eye shine
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(163, 193, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Beak (Orange)
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.moveTo(110, 220);
+            ctx.lineTo(60, 250);
+            ctx.lineTo(130, 270);
+            ctx.fill();
+
+            // Wing (Darker Green)
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.ellipse(330, 320, 80, 130, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Tail (Green)
+            ctx.fillStyle = '#16a34a';
+            ctx.beginPath();
+            ctx.moveTo(256, 450);
+            ctx.lineTo(360, 510);
+            ctx.lineTo(280, 520);
+            ctx.fill();
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.minFilter = THREE.LinearFilter; // Ensure crisp rendering
+            return texture;
+        }
+
+        function createTextTexture(text, bgColor = '#ffffff', textColor = '#333333', isBubble = false) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            if (isBubble) {
+                ctx.fillStyle = bgColor;
+                ctx.beginPath();
+                ctx.roundRect(10, 10, 236, 108, 40);
+                ctx.fill();
+                ctx.lineWidth = 8;
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.stroke();
+            }
+
+            ctx.font = 'bold 64px "Fredoka One", sans-serif';
+            ctx.fillStyle = textColor;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 68);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.minFilter = THREE.LinearFilter;
+            return texture;
+        }
+
+        function updateKeys(key, isDown) {
+            const k = key.toLowerCase();
+            if (keys.hasOwnProperty(k)) keys[k] = isDown;
+        }
+
+        function onMouseMove(event) {
+            if (!isGameRunning || document.pointerLockElement !== document.body) return;
+            const movementX = event.movementX || event.mozMovementX || 0;
+            const movementY = event.movementY || event.mozMovementY || 0;
+
+            euler.y -= movementX * 0.002;
+            euler.x -= movementY * 0.002;
+            // Clamp vertical rotation
+            euler.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, euler.x));
+            camera.quaternion.setFromEuler(euler);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function spawnEnemy() {
+            // Generate Math Problem
+            let a, b, answer, type = Math.floor(Math.random() * 2); // 0: +, 1: -
+            if (wave > 5) type = Math.floor(Math.random() * 3); // unlock *
+
+            if (type === 0) {
+                a = Math.floor(Math.random() * (10 + wave * 2)) + 1;
+                b = Math.floor(Math.random() * (10 + wave * 2)) + 1;
+                answer = a + b;
+            } else if (type === 1) {
+                a = Math.floor(Math.random() * (15 + wave * 3)) + 5;
+                b = Math.floor(Math.random() * a) + 1;
+                answer = a - b;
+            } else {
+                a = Math.floor(Math.random() * (3 + Math.floor(wave/2))) + 2;
+                b = Math.floor(Math.random() * (3 + Math.floor(wave/2))) + 2;
+                answer = a * b;
+            }
+            
+            const operator = type === 0 ? '+' : (type === 1 ? '-' : '×');
+            const questionText = `${a} ${operator} ${b} = ?`;
+
+            // Create Enemy Group
+            const enemyGroup = new THREE.Group();
+            
+            // 1. Large Parrot Sprite
+            const parrotMat = new THREE.SpriteMaterial({ map: parrotTexture, color: 0xffffff });
+            const parrotSprite = new THREE.Sprite(parrotMat);
+            parrotSprite.scale.set(8, 8, 1); // BIG and clear
+            enemyGroup.add(parrotSprite);
+
+            // 2. Question Text (Above parrot)
+            const qTex = createTextTexture(questionText, 'transparent', '#1e293b');
+            const qMat = new THREE.SpriteMaterial({ map: qTex, transparent: true });
+            const qSprite = new THREE.Sprite(qMat);
+            qSprite.position.set(0, 4.5, 0);
+            qSprite.scale.set(6, 3, 1);
+            enemyGroup.add(qSprite);
+
+            // 3. Answer Bubbles (Below parrot)
+            const answers = [answer, answer + Math.floor(Math.random()*5)+1, answer - Math.floor(Math.random()*4)-1];
+            // Shuffle
+            for (let i = answers.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [answers[i], answers[j]] = [answers[j], answers[i]];
+            }
+
+            const positions = [-4, 0, 4];
+            answers.forEach((ans, idx) => {
+                const isCorrect = (ans === answer);
+                const aTex = createTextTexture(ans.toString(), '#ffffff', isCorrect ? '#2563eb' : '#333333', true);
+                const aMat = new THREE.SpriteMaterial({ map: aTex });
+                const aSprite = new THREE.Sprite(aMat);
+                
+                aSprite.position.set(positions[idx], -3, 0);
+                aSprite.scale.set(3, 1.5, 1);
+                
+                // Add custom data for raycaster logic
+                aSprite.userData = { 
+                    isBubble: true, 
+                    isCorrect: isCorrect, 
+                    parentGroup: enemyGroup 
+                };
+                
+                enemyGroup.add(aSprite);
+            });
+
+            // Random initial spawn position (far circle)
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 60 + Math.random() * 20;
+            enemyGroup.position.set(Math.cos(angle) * radius, 8 + Math.random() * 6, Math.sin(angle) * radius);
+            
+            // Movement parameters
+            enemyGroup.userData = {
+                speed: 3 + wave * 0.5,
+                hoverOffset: Math.random() * Math.PI * 2,
+                hoverSpeed: 1.5 + Math.random()
+            };
+
+            scene.add(enemyGroup);
+            enemies.push(enemyGroup);
+        }
+
+        function onMouseClick() {
+            if (!isGameRunning) return;
+            if (document.pointerLockElement !== document.body) {
+                document.body.requestPointerLock();
+                return;
+            }
+
+            sfx.playShoot();
+            
+            // Raycast from center of camera
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            
+            // We only want to intersect with Answer Bubbles
+            const interactables = [];
+            enemies.forEach(group => {
+                group.children.forEach(child => {
+                    if (child.userData.isBubble) interactables.push(child);
+                });
+            });
+
+            const intersects = raycaster.intersectObjects(interactables);
+
+            if (intersects.length > 0) {
+                const hit = intersects[0].object;
+                const enemyData = hit.userData;
+
+                if (enemyData.isCorrect) {
+                    sfx.playHit();
+                    createParticles(hit.position.clone().add(enemyData.parentGroup.position), 0x4ade80);
+                    
+                    // Score logic
+                    score += 10;
+                    if (score % 50 === 0) wave++;
+                    updateHUD();
+                    
+                    // Remove Enemy
+                    scene.remove(enemyData.parentGroup);
+                    enemies = enemies.filter(e => e !== enemyData.parentGroup);
+                } else {
+                    sfx.playError();
+                    takeDamage(15);
+                    createParticles(hit.position.clone().add(enemyData.parentGroup.position), 0xef4444);
+                }
+            }
+        }
+
+        function createParticles(position, colorHex) {
+            const particleCount = 15;
+            const geo = new THREE.BufferGeometry();
+            const posArray = new Float32Array(particleCount * 3);
+            const velArray = [];
+
+            for (let i = 0; i < particleCount; i++) {
+                posArray[i * 3] = position.x;
+                posArray[i * 3 + 1] = position.y;
+                posArray[i * 3 + 2] = position.z;
+                velArray.push({
+                    x: (Math.random() - 0.5) * 15,
+                    y: (Math.random() - 0.5) * 15 + 5,
+                    z: (Math.random() - 0.5) * 15
+                });
+            }
+
+            geo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            const mat = new THREE.PointsMaterial({ size: 0.8, color: colorHex });
+            const pointCloud = new THREE.Points(geo, mat);
+            
+            scene.add(pointCloud);
+            particles.push({ mesh: pointCloud, velocities: velArray, life: 1.0 });
+        }
+
+        function takeDamage(amount) {
+            shield -= amount;
+            if (shield <= 0) {
+                shield = 0;
+                endGame();
+            }
+            updateHUD();
+
+            // Vignette effect
+            const vig = document.getElementById('damage-vignette');
+            vig.style.opacity = '1';
+            setTimeout(() => vig.style.opacity = '0', 300);
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-score').innerText = score;
+            document.getElementById('hud-wave').innerText = wave;
+            document.getElementById('hud-shield-text').innerText = `${Math.floor(shield)}%`;
+            document.getElementById('hud-shield-bar').style.width = `${shield}%`;
+        }
+
+        function animate() {
+            if (!isGameRunning) {
+                renderer.render(scene, camera);
+                return;
+            }
+
+            const delta = Math.min(clock.getDelta(), 0.1); // Cap delta to prevent huge jumps
+            const time = clock.getElapsedTime();
+
+            // Player Movement (WASD relative to camera looking direction)
+            const moveSpeed = 15 * delta;
+            const direction = new THREE.Vector3();
+            
+            // Calculate forward/right vectors ignoring Y tilt for flat movement
+            const flatEuler = new THREE.Euler(0, camera.rotation.y, 0, 'YXZ');
+            const forward = new THREE.Vector3(0, 0, -1).applyEuler(flatEuler);
+            const right = new THREE.Vector3(1, 0, 0).applyEuler(flatEuler);
+
+            if (keys.w) direction.add(forward);
+            if (keys.s) direction.sub(forward);
+            if (keys.d) direction.add(right);
+            if (keys.a) direction.sub(right);
+
+            if (direction.lengthSq() > 0) {
+                direction.normalize();
+                camera.position.addScaledVector(direction, moveSpeed);
+            }
+            
+            // Keep camera bounds
+            camera.position.x = Math.max(-80, Math.min(80, camera.position.x));
+            camera.position.z = Math.max(-80, Math.min(80, camera.position.z));
+            camera.position.y = 2; // Fixed height
+
+            // Enemy Spawning Logic
+            spawnTimer += delta;
+            const currentSpawnRate = Math.max(1.0, spawnInterval - (wave * 0.2));
+            if (spawnTimer > currentSpawnRate && enemies.length < 15) {
+                spawnEnemy();
+                spawnTimer = 0;
+            }
+
+            // Smooth Enemy Movement
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const enemy = enemies[i];
+                const data = enemy.userData;
+                
+                // Calculate direction towards player
+                const dirToPlayer = new THREE.Vector3().subVectors(camera.position, enemy.position);
+                dirToPlayer.y = 0; // Ignore vertical difference for horizontal pursuit
+                const dist = dirToPlayer.length();
+                
+                if (dist < 3) {
+                    // Reached player
+                    takeDamage(20);
+                    sfx.playError();
+                    scene.remove(enemy);
+                    enemies.splice(i, 1);
+                    continue;
+                }
+
+                dirToPlayer.normalize();
+                
+                // Apply velocity (Smooth movement via delta)
+                enemy.position.addScaledVector(dirToPlayer, data.speed * delta);
+                
+                // Smooth Hovering effect
+                enemy.position.y += Math.sin(time * data.hoverSpeed + data.hoverOffset) * 2.0 * delta;
+            }
+
+            // Update Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= delta * 1.5;
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                    continue;
+                }
+                
+                const positions = p.mesh.geometry.attributes.position.array;
+                for (let j = 0; j < p.velocities.length; j++) {
+                    positions[j*3] += p.velocities[j].x * delta;
+                    positions[j*3+1] += p.velocities[j].y * delta;
+                    positions[j*3+2] += p.velocities[j].z * delta;
+                    p.velocities[j].y -= 25 * delta; // Gravity
+                }
+                p.mesh.geometry.attributes.position.needsUpdate = true;
+                p.mesh.material.opacity = p.life;
+                p.mesh.material.transparent = true;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.body.requestPointerLock();
+            
+            sfx.init();
+            sfx.startBackgroundForest();
+
+            // Reset state
+            isGameRunning = true;
+            score = 0;
+            wave = 1;
+            shield = 100;
+            spawnTimer = 0;
+            
+            // Clear old enemies
+            enemies.forEach(e => scene.remove(e));
+            enemies = [];
+            
+            camera.position.set(0, 2, 0);
+            euler.set(0,0,0);
+            camera.quaternion.setFromEuler(euler);
+            
+            clock.start();
+            updateHUD();
+        }
+
+        function endGame() {
+            isGameRunning = false;
+            document.exitPointerLock();
+            
+            sfx.stopBackgroundForest();
+            
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.remove('hidden');
+            
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('final-wave').innerText = wave;
+            
+            saveHighScore(score);
+        }
+
+        // Initialize 3D world immediately so background shows
+        initThreeJS();
+
+        // UI Event Bindings
+        uiStartBtn.addEventListener('click', startGame);
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            document.getElementById('game-over-screen').classList.add('hidden');
+            startGame();
+        });
+
+    </script>
+</body>
+</html>
